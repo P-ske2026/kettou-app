@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -8,7 +9,7 @@
     * { box-sizing: border-box; }
     body { margin: 0; background: #f2f2f2; font-family: Arial, "Noto Sans JP", sans-serif; color: #222; }
     .container { max-width: 600px; margin: 0 auto; padding: 15px; }
-    h1 { text-align: center; font-size: 34px; margin: 10px 0 25px; }
+    h1 { text-align: center; font-size: 34px; margin: 10px 0 25px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
     .item { background: white; border-radius: 18px; padding: 20px; margin-bottom: 18px; box-shadow: 0 2px 7px rgba(0,0,0,0.10); }
     .title { font-size: 30px; font-weight: bold; margin-bottom: 12px; }
     .unit { font-size: 18px; font-weight: normal; margin-left: 5px; }
@@ -19,6 +20,17 @@
     .result-dose { font-size: 32px; font-weight: bold; }
     .result-label { font-size: 22px; margin-bottom: 5px; }
     .result-dose { font-size: 42px; font-weight: bold; }
+    .result-high-warning {
+        display: block;
+        width: max-content;
+        max-width: 100%;
+        margin: 0 auto;
+        font-size: 42px;
+        font-weight: bold;
+        line-height: 1.15;
+        white-space: nowrap;
+    }
+    .result.latest-result .result-high-warning { color: red; }
     .dose-number { font-size: 42px; }
     .result-label { font-size: 22px; margin-bottom: 5px; }
     .result-dose { font-size: 42px; font-weight: bold; }
@@ -42,7 +54,10 @@
 </head>
 <body>
 <div class="container">
-    <h1>今日の血糖値</h1>
+    <h1 id="resetGestureTarget" aria-label="今日の血糖値">今日の血糖値</h1>
+    <button id="forceResetButton" type="button" style="display:none;width:100%;min-height:62px;margin:0 0 18px;border:2px solid #b58b00;border-radius:10px;background:#ffdf55;color:#222;font-size:22px;font-weight:bold;">
+        リセット
+    </button>
     <div id="stateWarning" class="state-warning" role="alert"></div>
     <button id="recoverSendLockButton" type="button" style="display:none;width:100%;min-height:58px;margin:0 0 18px;border:2px solid #9a6700;border-radius:10px;background:#fff8e6;color:#674d00;font-size:18px;font-weight:bold;">
         LINE受信状況を確認して送信ロックを解除
@@ -83,7 +98,7 @@
         <button class="injection-complete" data-type="dinner" style="display:none;" onclick="completeInjection('dinner')">注射完了</button>
     </div>
     <div class="item">
-        <div class="title">就寝前 <span class="unit">血糖値（mg/dL）</span></div>
+        <div class="title">夕食3時間後 <span class="unit">血糖値（mg/dL）</span></div>
         <input type="number" id="bedtime" placeholder="入力" min="0" max="1000" step="1">
         <button class="confirm-button">入力内容を確認</button>
         <div class="result" id="bedtimeResult" style="display:none;">血糖値を入力してください</div>
@@ -135,21 +150,21 @@ function calculate(type, value, special = false) {
     } else if (bg <= 449) {
         if (type === "morning") dose = 12;
         if (type === "lunch") dose = special ? 12 : 10;
-        if (type === "threeHours") dose = 3;
+        if (type === "threeHours") dose = 2;
         if (type === "dinner") dose = special ? 13 : 11;
-        if (type === "bedtime") dose = 3;
+        if (type === "bedtime") dose = 2;
     } else if (bg <= 499) {
         if (type === "morning") dose = 13;
         if (type === "lunch") dose = special ? 13 : 11;
-        if (type === "threeHours") dose = 4;
+        if (type === "threeHours") dose = 2;
         if (type === "dinner") dose = special ? 14 : 12;
-        if (type === "bedtime") dose = 4;
+        if (type === "bedtime") dose = 2;
     } else {
         if (type === "morning") dose = 14;
         if (type === "lunch") dose = special ? 14 : 12;
-        if (type === "threeHours") dose = 5;
+        if (type === "threeHours") dose = 2;
         if (type === "dinner") dose = special ? 15 : 13;
-        if (type === "bedtime") dose = 5;
+        if (type === "bedtime") dose = 2;
     }
     return dose + "単位";
 }
@@ -212,6 +227,23 @@ function updateAll() {
     showResult("bedtime", data.bedtime, false);
     applyThreeHoursTimeAdjustment();
 }
+function fitHighWarningText(result) {
+    if (!result) return;
+    const warning = result.querySelector(".result-high-warning");
+    if (!warning) return;
+    const availableWidth = Math.max(0, result.clientWidth - 20);
+    let fontSize = 42;
+    warning.style.fontSize = fontSize + "px";
+    while (fontSize > 10 && warning.scrollWidth > availableWidth) {
+        fontSize -= 1;
+        warning.style.fontSize = fontSize + "px";
+    }
+}
+
+function fitAllHighWarningText() {
+    document.querySelectorAll(".result").forEach(fitHighWarningText);
+}
+
 function showResult(type, value, special) {
     const result = document.getElementById(type + "Result");
     const answer = calculate(type, value, special);
@@ -226,7 +258,7 @@ function showResult(type, value, special) {
     if (type === "lunch") label = "昼のインスリン";
     if (type === "threeHours") label = "3時間後のインスリン";
     if (type === "dinner") label = "夜のインスリン";
-    if (type === "bedtime") label = "就寝前のインスリン";
+    if (type === "bedtime") label = "夕食3時間後のインスリン";
     if (answer === "計算対象外") {
         result.innerHTML = '<div class="result-label">' + label + '</div><div class="result-dose">低血糖危険域!</div>';
         result.style.display = "block";
@@ -246,8 +278,12 @@ function showResult(type, value, special) {
     }
     const normalButton = document.querySelector('.injection-complete[data-type="' + type + '"]');
     if (normalButton && normalButton.dataset.completed !== "true") normalButton.textContent = "注射完了";
-    result.innerHTML = '<div class="result-label">' + label + '</div><div class="result-dose">' + answer + '</div>';
+    const highWarning = Number(value) >= 350
+        ? '<div class="result-high-warning">血糖高め水分補給必須</div>'
+        : '';
+    result.innerHTML = '<div class="result-label">' + label + '</div><div class="result-dose">' + answer + '</div>' + highWarning;
     result.style.display = "block";
+    if (highWarning) fitHighWarningText(result);
     if (type === "morning" || type === "lunch") {
         const button = document.querySelector('.injection-complete[data-type="' + type + '"]');
         if (button && button.dataset.completed !== "true") button.style.display = "block";
@@ -318,7 +354,7 @@ function blockAppForStateProblem(message) {
         warning.textContent = message;
         warning.style.display = "block";
     }
-    document.querySelectorAll('input, button').forEach(function(element) {
+    document.querySelectorAll('input, button:not(#forceResetButton)').forEach(function(element) {
         element.disabled = true;
     });
 }
@@ -331,6 +367,39 @@ function clearDailyStateKeys() {
      "bedtimeJudgedAt", "pendingBedtimeDate"].forEach(function(key) {
         localStorage.removeItem(key);
     });
+}
+
+let manualResetRequested = false;
+let resetLongPressTimer = null;
+let resetLongPressPointerId = null;
+let resetLongPressStartX = 0;
+let resetLongPressStartY = 0;
+
+function cancelResetLongPress() {
+    if (resetLongPressTimer !== null) {
+        clearTimeout(resetLongPressTimer);
+        resetLongPressTimer = null;
+    }
+    resetLongPressPointerId = null;
+}
+
+function forceResetToMorning() {
+    if (manualResetRequested) return;
+    manualResetRequested = true;
+    const button = document.getElementById("forceResetButton");
+    if (button) button.disabled = true;
+    try {
+        // 既存の日次リセットと同じ中断復旧マーカーを使い、途中停止時も次回起動で初期化を完了する。
+        localStorage.setItem(RESET_IN_PROGRESS_KEY, "true");
+        clearDailyStateKeys();
+        localStorage.removeItem(RESET_IN_PROGRESS_KEY);
+        location.reload();
+    } catch (error) {
+        manualResetRequested = false;
+        if (button) button.disabled = false;
+        alert("リセットに失敗しました。端末の空き容量・ブラウザの保存状態を確認してください。画面はまだ初期化されていません。");
+        console.error("強制リセットエラー:", error);
+    }
 }
 
 function recoverInterruptedReset() {
@@ -517,6 +586,7 @@ function completeInjection(type) {
         const dose = getDose("bedtime");
         if (dose >= 1 || isSugarCompletion) {
             sendLineNotification(buildDailySummaryPayload()).then(function(success) {
+                if (manualResetRequested) return;
                 if (success) finishDayAndReset();
                 else {
                     const completed = getCompletedSteps();
@@ -609,6 +679,7 @@ async function sendLineNotification(data) {
 }
 function sendCompletionNotification(data, stageLabel) {
     sendLineNotification(data).then(function(success) {
+        if (manualResetRequested) return;
         if (!success) {
             alert(stageLabel + "のLINE通知を送信できませんでした。アプリ内の完了状態は保存されています。通信状態を確認してください。");
         }
@@ -660,7 +731,7 @@ function finishDayAndReset() {
     localStorage.removeItem(RESET_IN_PROGRESS_KEY);
     location.reload();
 }
-/* ========================= 就寝前0単位のまとめLINE ========================= */
+/* ========================= 昼3時間後0単位のまとめLINE ========================= */
 async function sendThreeHoursZeroNotification() {
     const input = document.getElementById("threeHours");
     if (!input || getCurrentDose("threeHours") !== 0 || !isCurrentJudgedInput("threeHours")) return;
@@ -678,6 +749,7 @@ async function sendThreeHoursZeroNotification() {
                 dose: 0,
                 completedAt: new Date().toISOString()
             });
+            if (manualResetRequested) break;
             if (!success) {
                 alert("3時間後の0単位LINE通知を送信できませんでした。段階の自動完了は行いません。通信状態を確認して、もう一度判定してください。");
                 break;
@@ -728,8 +800,9 @@ async function sendDailySummaryForBedtimeZero() {
             bg = currentBg;
             const payload = buildDailySummaryPayload();
             const success = await sendLineNotification(payload);
+            if (manualResetRequested) break;
             if (!success) {
-                alert("就寝前のまとめLINEを送信できませんでした。通信状態を確認して、再度判定してください。");
+                alert("夕食3時間後のまとめLINEを送信できませんでした。通信状態を確認して、再度判定してください。");
                 break;
             }
             localStorage.setItem(sentKey, bg);
@@ -737,8 +810,8 @@ async function sendDailySummaryForBedtimeZero() {
             break;
         }
     } catch (error) {
-        console.error("就寝前のまとめLINE送信エラー:", error);
-        alert("就寝前のまとめLINE送信中にエラーが発生しました。通信状態を確認して、再度判定してください。");
+        console.error("夕食3時間後のまとめLINE送信エラー:", error);
+        alert("夕食3時間後のまとめLINE送信中にエラーが発生しました。通信状態を確認して、再度判定してください。");
     } finally { localStorage.removeItem(sendingKey); }
 }
 function getToday() {
@@ -854,7 +927,7 @@ function loadData() {
     if (hasBedtimeSendLock || hasThreeHoursSendLock) {
         const warning = document.getElementById("stateWarning");
         if (warning) {
-            warning.textContent = (hasBedtimeSendLock ? "就寝前まとめLINE" : "") +
+            warning.textContent = (hasBedtimeSendLock ? "夕食3時間後まとめLINE" : "") +
                 (hasBedtimeSendLock && hasThreeHoursSendLock ? "・" : "") +
                 (hasThreeHoursSendLock ? "3時間後0単位LINE" : "") +
                 "の送信中状態が前回の画面から残っています。送信結果を確認できないため、自動再送・自動完了は行いません。LINEの受信状況を確認してください。";
@@ -866,7 +939,7 @@ function loadData() {
     if (data.date !== getToday() && completed.bedtime === true) {
         // 完了フラグだけでは、日次まとめLINEの送信成功を証明できない。
         // 通常の送信成功後リセットが中断された可能性があるため、データを消さず停止する。
-        blockAppForStateProblem("前日の就寝前完了状態が残っています。まとめLINEの送信成否をこの画面だけでは確認できないため、データを消去せず操作を停止しました。LINE受信履歴を確認し、管理者に確認してください。");
+        blockAppForStateProblem("前日の夕食3時間後完了状態が残っています。まとめLINEの送信成否をこの画面だけでは確認できないため、データを消去せず操作を停止しました。LINE受信履歴を確認し、管理者に確認してください。");
         return;
     }
     if (data.date !== getToday() && completed.bedtime !== true) {
@@ -909,7 +982,7 @@ document.querySelectorAll(".confirm-button").forEach(function(button) {
         text += '<div class="confirmation-line">3時間後：' + (threeHours === "" ? "未入力" : threeHours + " mg/dL") + '</div>';
         text += '<div class="confirmation-line">18時：トレシーバ 8単位</div>';
         text += '<div class="confirmation-line">夜：' + (dinner === "" ? "未入力" : dinner + " mg/dL") + (dinnerSpecial ? "（外食・丼・揚げ物）" : "") + '</div>';
-        text += '<div class="confirmation-line">就寝前：' + (bedtime === "" ? "未入力" : bedtime + " mg/dL") + '</div>';
+        text += '<div class="confirmation-line">夕食3時間後：' + (bedtime === "" ? "未入力" : bedtime + " mg/dL") + '</div>';
         document.getElementById("confirmationText").innerHTML = text;
         button.parentNode.insertBefore(confirmation, button.nextSibling);
         confirmation.style.display = "block";
@@ -1018,6 +1091,43 @@ setInterval(function() {
     }
 }, 5000);
 checkTresibaTime();
+window.addEventListener("resize", fitAllHighWarningText);
+
+/* ========================= 隠し長押しコマンドによる強制リセット ========================= */
+(function setupForceResetGesture() {
+    const target = document.getElementById("resetGestureTarget");
+    const button = document.getElementById("forceResetButton");
+    if (!target || !button) return;
+
+    target.addEventListener("contextmenu", function(event) { event.preventDefault(); });
+    target.addEventListener("pointerdown", function(event) {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        cancelResetLongPress();
+        resetLongPressPointerId = event.pointerId;
+        resetLongPressStartX = event.clientX;
+        resetLongPressStartY = event.clientY;
+        resetLongPressTimer = setTimeout(function() {
+            resetLongPressTimer = null;
+            resetLongPressPointerId = null;
+            button.style.display = "block";
+            button.disabled = false;
+        }, 5000);
+    });
+    target.addEventListener("pointermove", function(event) {
+        if (resetLongPressPointerId !== event.pointerId) return;
+        const dx = event.clientX - resetLongPressStartX;
+        const dy = event.clientY - resetLongPressStartY;
+        if (Math.hypot(dx, dy) > 12) cancelResetLongPress();
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function(eventName) {
+        target.addEventListener(eventName, function(event) {
+            if (resetLongPressPointerId === event.pointerId) cancelResetLongPress();
+        });
+    });
+    window.addEventListener("blur", cancelResetLongPress);
+    button.addEventListener("click", forceResetToMorning);
+})();
+
 /* ========================= 数値入力時に自動保存 ========================= */
 document.querySelectorAll('input[type="number"]').forEach(function(input) {
     input.addEventListener("input", function() {
@@ -1083,7 +1193,7 @@ setInterval(function() {
         }
         // 完了フラグだけを根拠に前日データを消去しない。
         // 送信成否の不明な日次まとめを失わないよう、管理者確認まで停止する。
-        blockAppForStateProblem("前日の就寝前完了状態が残っています。まとめLINEの送信成否を確認できないため、データを消去せず操作を停止しました。LINE受信履歴を確認し、管理者に確認してください。");
+        blockAppForStateProblem("前日の夕食3時間後完了状態が残っています。まとめLINEの送信成否を確認できないため、データを消去せず操作を停止しました。LINE受信履歴を確認し、管理者に確認してください。");
         return;
     }
 }, 60000);
